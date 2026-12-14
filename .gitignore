@@ -1,4 +1,9 @@
-node_modules
+node_modules/
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 start.sh
-url-shortener-ec2.pem
+coverage/
+.DS_Store

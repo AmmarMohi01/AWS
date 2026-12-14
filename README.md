@@ -1,30 +1,26 @@
 # AWS URL Shortener — Cloud Engineering Lab
 
-A Node.js and PostgreSQL URL shortener with an AWS deployment learning path. The repository contains an Express API, PostgreSQL queries and Jest/Supertest tests.
+An Express and PostgreSQL URL-shortening application, adapted from an attributed AWS course. The lab illustrates REST API design, persistent storage and a possible EC2/RDS/ALB deployment.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Client --> API[Express API]
-  API --> DB[(PostgreSQL)]
+ Client --> API[Express API]
+ API --> DB[(PostgreSQL)]
 ```
 
-The proposed AWS deployment places an Application Load Balancer and reverse proxy in front of application instances backed by Amazon RDS. Deployment steps are documented in [INSTRUCTIONS.md](INSTRUCTIONS.md). Cloud resources have not been independently verified.
-
-## API
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | / | Health check |
-| POST | /shorten | Create a shortened URL |
-| GET | /go/:path | Redirect to the original URL |
+| GET | / | Liveness |
+| GET | /ready | Database readiness |
+| POST | /shorten | Create a short path |
+| GET | /go/:path | Redirect |
 
 ## Local setup
-Install Node.js and PostgreSQL, then run:
-```bash
-npm ci
-```
-Create a database named `url_shortener` and initialize its table:
+
+Install Node.js 22 and PostgreSQL. Run `npm ci`. Copy `.env.example` to `.env` and supply your own database credentials. Initialize a dedicated database:
+
 ```sql
 CREATE TABLE urls (
   id SERIAL PRIMARY KEY,
@@ -32,17 +28,28 @@ CREATE TABLE urls (
   original_url TEXT NOT NULL
 );
 ```
-Configure DB_USER, DB_HOST, DB_NAME, DB_PASSWORD and DB_PORT in an untracked .env file. Start the service with `npm run dev`. Use `npm test` for the existing test suite.
 
-## Engineering roadmap
-- Require validated HTTP/HTTPS URLs and add abuse controls.
-- Replace default database credentials and configure certificate-verified TLS for cloud connections.
-- Add structured logging, health checks and CI validation.
-- Document least-privilege IAM, private database networking and rollback procedures.
-- Implement infrastructure-as-code and deployment workflows before claiming continuous deployment.
+Run `npm run dev`. Example:
 
-## Status
-Application source and tests are present. AWS hosting, autoscaling, CI/CD and production readiness have not been verified in this documentation revision.
+```bash
+curl -X POST http://localhost:3000/shorten -H 'Content-Type: application/json' -d '{"originalUrl":"https://example.com"}'
+```
+
+## Maintenance improvements (December 2026)
+
+- HTTP/HTTPS input validation, including validation of previously stored redirect destinations.
+- Atomic conflict-safe inserts and bounded collision retries.
+- Separate liveness and readiness endpoints, generic storage failure responses.
+- Environment-based credentials, optional certificate-verified PostgreSQL TLS.
+- Mocked storage tests that never drop real tables, plus a CI workflow.
+- Optional explicit CORS origin.
+
+Run `npm test -- --runInBand`. Tests mock PostgreSQL; real database integration and AWS infrastructure must be validated separately. Check GitHub Actions for actual CI results.
+
+## Cloud learning and limitations
+
+See [INSTRUCTIONS.md](INSTRUCTIONS.md) for the original learning path. Review all commands and configurations before using them; do not deploy with sample credentials. This is not a production URL shortener: authentication, abuse reporting, rate limits, monitoring, infrastructure-as-code and live deployment verification remain future work. Use only a controlled local environment until these are addressed.
 
 ## Attribution
-The deployment instructions reference the upstream learning repository https://github.com/jamezmca/aws-full-course. Preserve original attribution and check applicable licensing before redistribution.
+
+Original course: https://github.com/jamezmca/aws-full-course. The December 2026 maintenance revision is separate from the original learning exercise. No claim of independent authorship of upstream code or verified AWS production deployment is made.

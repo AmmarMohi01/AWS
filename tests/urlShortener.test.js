@@ -1,48 +1,55 @@
 const request = require('supertest');
-const app = require('../src/index'); // Import the app, no need to run it manually
-const pool = require('../src/db'); // PostgreSQL connection
+jest.mock('../src/db', () => ({query: jest.fn()}));
+const pool = require('../src/db');
+const app = require('../src/index');
+beforeEach(() => pool.query.mockReset());
 
-beforeAll(async () => {
-    // Create test table
-    await pool.query(`CREATE TABLE IF NOT EXISTS urls (
-        id SERIAL PRIMARY KEY,
-        short_path TEXT UNIQUE NOT NULL,
-        original_url TEXT NOT NULL
-    );`);
+test('creates a URL using an atomic insert', async () => {
+  pool.query.mockResolvedValue({rowCount: 1});
+  const r = await request(app).post('/shorten').send({originalUrl:'https://example.com'});
+  expect(r.status).toBe(200);
+  expect(r.body.shortUrl).toMatch(/^\/go\/[a-z]+\.[a-z]+\.[a-z]+$/);
+  expect(pool.query.mock.calls[0][0]).toContain('ON CONFLICT');
 });
-
-afterAll(async () => {
-    // Clean up the database after tests
-    await pool.query('DROP TABLE IF EXISTS urls;');
-    await pool.end(); // Close DB connection
+test('rejects missing URL', async () => {
+  expect((await request(app).post('/shorten').send({})).status).toBe(400);
 });
-
-describe('URL Shortener API', () => {
-    test('POST /shorten should return a short URL', async () => {
-        const res = await request(app).post('/shorten').send({ originalUrl: 'https://example.com' });
-        expect(res.statusCode).toBe(200);
-        expect(res.body).toHaveProperty('shortUrl');
-        expect(res.body.shortUrl).toMatch(/go\/[a-z]+\.[a-z]+\.[a-z]+/);
-    });
-
-    test('POST /shorten without URL should return an error', async () => {
-        const res = await request(app).post('/shorten').send({});
-        expect(res.statusCode).toBe(400);
-        expect(res.body).toHaveProperty('error', 'URL is required');
-    });
-
-    test('GET /go/:path should redirect to the original URL', async () => {
-        const postRes = await request(app).post('/shorten').send({ originalUrl: 'https://example.com' });
-        const shortPath = postRes.body.shortUrl.split('/go/')[1];
-
-        const res = await request(app).get(`/go/${shortPath}`);
-        expect(res.statusCode).toBe(302);
-        expect(res.headers.location).toBe('https://example.com');
-    });
-
-    test('GET /go/:path with nonexistent URL should return 404', async () => {
-        const res = await request(app).get('/go/non.existent.path');
-        expect(res.statusCode).toBe(404);
-        expect(res.body).toHaveProperty('error', 'URL not found');
-    });
+test.each(['javascript:alert(1)','file:///tmp/test','https://user:pass@example.com','not a url'])('rejects invalid destination %s', async url => {
+  expect((await request(app).post('/shorten').send({originalUrl:url})).status).toBe(400);
+  expect(pool.query).not.toHaveBeenCalled();
+});
+test('retries a collision', async () => {
+  pool.query.mockResolvedValueOnce({rowCount:0}).mockResolvedValueOnce({rowCount:1});
+  expect((await request(app).post('/shorten').send({originalUrl:'https://example.com'})).status).toBe(200);
+  expect(pool.query).toHaveBeenCalledTimes(2);
+});
+test('bounds collision retries', async () => {
+  pool.query.mockResolvedValue({rowCount:0});
+  expect((await request(app).post('/shorten').send({originalUrl:'https://example.com'})).status).toBe(503);
+  expect(pool.query).toHaveBeenCalledTimes(10);
+});
+test('redirects known URL', async () => {
+  pool.query.mockResolvedValue({rowCount:1,rows:[{original_url:'https://example.com'}]});
+  const r = await request(app).get('/go/a.b.c');
+  expect(r.status).toBe(302);
+  expect(r.headers.location).toBe('https://example.com');
+});
+test('unknown URL returns 404', async () => {
+  pool.query.mockResolvedValue({rowCount:0});
+  expect((await request(app).get('/go/a.b.c')).status).toBe(404);
+});
+test('legacy unsafe destination is not redirected', async () => {
+  pool.query.mockResolvedValue({rowCount:1,rows:[{original_url:'javascript:alert(1)'}]});
+  expect((await request(app).get('/go/a.b.c')).status).toBe(404);
+});
+test('database failure returns 503 without leaking details', async () => {
+  pool.query.mockRejectedValue(new Error('private detail'));
+  const r = await request(app).get('/go/a.b.c');
+  expect(r.status).toBe(503);
+  expect(r.text).not.toContain('private detail');
+});
+test('readiness tracks storage availability', async () => {
+  pool.query.mockResolvedValueOnce({rows:[{}]}).mockRejectedValueOnce(new Error('offline'));
+  expect((await request(app).get('/ready')).status).toBe(200);
+  expect((await request(app).get('/ready')).status).toBe(503);
 });
