@@ -1,31 +1,48 @@
-# AWS | A Scalable NodeJS PostgreSQL & NGINX App   
+# AWS URL Shortener — Cloud Engineering Lab
 
- navigate the **AWS ecosystem** by deploying a **real-world full-stack application** on **EC2, RDS, S3, and ALB**   
- **AWS deployment process**
-**CI/CD, security best practices, database backups, and auto-scaling**
----
-### **Description**  
- A fully deployed **Node.js backend** running on **AWS EC2**.  
- A secure **PostgreSQL database** hosted on **AWS RDS**.  
- A **production-ready API** accessible via an **AWS Application Load Balancer (ALB)**.  
- **AWS CI/CD, S3 backups, auto-scaling, and CloudWatch monitoring**.  
----
-- *  AWS, EC2, and RDS – Setting up a **PostgreSQL database** and launching an **EC2 instance**.  
--  Deploying a **Node.js backend** on EC2, connecting it to **RDS**, and testing API endpoints.  
--  Setting up **Nginx as a reverse proxy** to serve our backend.  
--  Configuring an **AWS Application Load Balancer (ALB)** for traffic distribution.  
+A Node.js and PostgreSQL URL shortener with an AWS deployment learning path. The repository contains an Express API, PostgreSQL queries and Jest/Supertest tests.
 
----
-- **to launch an EC2 instance and deploy a Node.js backend.**  
-- **Setting up an RDS PostgreSQL database and securing connections.**  
-- **Using Nginx as a reverse proxy for production deployments.**  
-- **Creating an AWS Application Load Balancer (ALB) for high availability.**  
+## Architecture
 
-Extras
-- **Automating RDS backups to S3 with AWS Lambda & CloudWatch.**  
-- **Building a CI/CD pipeline with GitHub Actions, S3, and AWS CodeDeploy.**  
-- **Configuring Auto-Scaling to handle high traffic loads.**  
-- **Using the AWS JavaScript SDK to manage cloud resources programmatically.**  
+```mermaid
+flowchart LR
+  Client --> API[Express API]
+  API --> DB[(PostgreSQL)]
+```
 
-  
+The proposed AWS deployment places an Application Load Balancer and reverse proxy in front of application instances backed by Amazon RDS. Deployment steps are documented in [INSTRUCTIONS.md](INSTRUCTIONS.md). Cloud resources have not been independently verified.
 
+## API
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | / | Health check |
+| POST | /shorten | Create a shortened URL |
+| GET | /go/:path | Redirect to the original URL |
+
+## Local setup
+Install Node.js and PostgreSQL, then run:
+```bash
+npm ci
+```
+Create a database named `url_shortener` and initialize its table:
+```sql
+CREATE TABLE urls (
+  id SERIAL PRIMARY KEY,
+  short_path TEXT UNIQUE NOT NULL,
+  original_url TEXT NOT NULL
+);
+```
+Configure DB_USER, DB_HOST, DB_NAME, DB_PASSWORD and DB_PORT in an untracked .env file. Start the service with `npm run dev`. Use `npm test` for the existing test suite.
+
+## Engineering roadmap
+- Require validated HTTP/HTTPS URLs and add abuse controls.
+- Replace default database credentials and configure certificate-verified TLS for cloud connections.
+- Add structured logging, health checks and CI validation.
+- Document least-privilege IAM, private database networking and rollback procedures.
+- Implement infrastructure-as-code and deployment workflows before claiming continuous deployment.
+
+## Status
+Application source and tests are present. AWS hosting, autoscaling, CI/CD and production readiness have not been verified in this documentation revision.
+
+## Attribution
+The deployment instructions reference the upstream learning repository https://github.com/jamezmca/aws-full-course. Preserve original attribution and check applicable licensing before redistribution.
